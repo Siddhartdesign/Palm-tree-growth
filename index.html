@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Palm Growth — Scrubbable Timeline</title>
+<title>Palm Growth — Scrubbable Timeline (updated)</title>
 <style>
   :root{
-    --bg: #fff9f9; /* page background */
-    --panel: rgba(247,231,231,0.9); /* soft panel */
+    --bg: #fff9f9;
+    --panel: rgba(247,231,231,0.95);
     --trunk: #B87558;
     --leaf: #3F7D6C;
     --ghost-opacity: 0.28;
@@ -21,18 +21,16 @@
     flex-direction:column;
     align-items:center;
     gap:18px;
-    padding:36px;
+    padding:28px;
     box-sizing:border-box;
     min-height:100%;
   }
 
-  /* soft panel using your illustration as background image */
   .art-panel{
     width:92%;
-    max-width:1100px;
+    max-width:1000px;
     height:480px;
     background: var(--panel) center/cover no-repeat;
-    /* the uploaded local path — hosting will replace/transform this URL to a hosted URL */
     background-image: url('/mnt/data/A49B3B95-6F2D-45E0-9A63-22FDD7FAB0FF.jpeg');
     border-radius:6px;
     display:flex;
@@ -54,20 +52,22 @@
     pointer-events:none;
   }
 
-  /* layout for 4 trees fixed spacing */
+  /* layout for 4 trees fixed spacing — narrower width for closer trees */
   .trees {
-    width:88%;
+    width:76%;             /* reduced from 88% to bring trees closer */
     height:420px;
     display:flex;
     align-items:flex-end;
     justify-content:space-between;
     position:relative;
     z-index:2;
-    padding-bottom:44px; /* leave room for ground */
+    padding-bottom:44px;
+    gap: 18px; /* slight gap to keep consistent on small screens */
   }
 
   .tree {
-    width: calc(var(--trunk-width) + 8px);
+    /* keep container narrow */
+    width: calc(var(--trunk-width) + 24px);
     display:flex;
     align-items:flex-end;
     justify-content:center;
@@ -85,27 +85,29 @@
     box-shadow: 0 2px 0 rgba(0,0,0,0.04) inset;
   }
 
-  /* leaf crown uses an inline SVG inserted via JS for alignment */
+  /* crown anchored by CSS variable --trunk-h (set by JS) so it always sits at trunk top */
   .crown {
     position:absolute;
-    bottom: calc(var(--trunk-width) * 1);
     display:block;
-    width:88px;
-    height:88px;
-    transform-origin: center bottom;
+    width:84px;
+    height:84px;
+    left:50%;
+    transform:translateX(-50%) translateY(0);
     pointer-events:none;
-    transition:opacity 300ms linear, transform 300ms ease;
+    transition:opacity 300ms linear, transform 300ms ease, bottom 300ms ease;
     filter: drop-shadow(0 6px 12px rgba(0,0,0,0.06));
+    /* bottom computed using the per-tree CSS var set from JS; small offset to place crown slightly above trunk top */
+    bottom: calc(var(--trunk-h, 20px) + 6px);
   }
 
   /* small crowns for saplings */
-  .tiny .crown{ width:44px;height:44px; bottom: calc(var(--trunk-width) * 0.8); }
+  .tiny .crown{ width:44px;height:44px; bottom: calc(var(--trunk-h, 12px) + 4px); }
 
   /* hide crown smoothly */
-  .no-leaves .crown { opacity:0; transform:translateY(-6px) scale(.8); pointer-events:none; }
+  .no-leaves .crown { opacity:0; transform:translateY(-6px) scale(.92); pointer-events:none; }
 
   /* ghost state shading */
-  .ghost { opacity: var(--ghost-opacity); filter: grayscale(1) brightness(.95); transform: translateY(4px) scale(.98); }
+  .ghost { opacity: var(--ghost-opacity); filter: grayscale(1) brightness(.95); transform: translateY(4px) scale(.985); }
 
   /* invisible (dead) */
   .absent .trunk { height:0 !important; opacity:0; pointer-events:none; transform: scaleY(.95); }
@@ -114,7 +116,7 @@
   /* controls */
   .controls {
     width:92%;
-    max-width:1100px;
+    max-width:1000px;
     display:flex;
     justify-content:center;
     gap:14px;
@@ -147,16 +149,14 @@
     background:#3F7D6C;border:4px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,0.12);
   }
 
-  /* year markers */
   .markers { display:flex; justify-content:space-between; width:100%; padding:6px 6px 0 6px; box-sizing:border-box; font-size:13px; color:#333; }
   .marker { cursor:pointer; user-select:none; opacity:.9; transition:opacity .12s ease; }
   .marker:hover{ opacity:1; color:#000; }
 
-  /* captions below */
-  .caption { width:92%; max-width:1100px; color:#444; font-size:14px; text-align:center; margin-top:6px; opacity:.9; }
+  .caption { width:92%; max-width:1000px; color:#444; font-size:14px; text-align:center; margin-top:6px; opacity:.9; }
   @media (max-width:720px){
     .art-panel{height:360px}
-    .trees{width:94%}
+    .trees{width:90%}
   }
 </style>
 </head>
@@ -164,7 +164,7 @@
   <div class="stage-wrap">
     <div class="art-panel" aria-hidden="false">
       <div class="trees" id="trees">
-        <!-- four trees inserted by JS -->
+        <!-- four trees injected by JS -->
       </div>
       <div class="ground-line" aria-hidden="true"></div>
     </div>
@@ -174,46 +174,27 @@
       <div class="slider-row">
         <input id="scrubber" type="range" min="0" max="10" value="0" step="1" />
       </div>
-      <div class="markers" id="markers">
-        <!-- year markers inserted via JS -->
-      </div>
+      <div class="markers" id="markers"></div>
       <div class="caption">Drag the slider to scrub through the years. Greyed-out trees are "ghosts" for the year they died; later the position is empty.</div>
     </div>
   </div>
 
 <script>
 (() => {
-  // Years included
   const years = [2005,2006,2007,2008,2010,2011,2012,2015,2017,2019,2025];
 
-  // Heights in feet by year for each tree (these are the canonical values we discussed)
-  // Tree 1 (stable, up to 40 ft in 2025)
   const tree1Feet = [30,31,32,33,34,35,35,36,37,38,40];
-
-  // Tree 2 (~95% of tree1)
   const tree2Feet = [28,29,30,31,32,33,33,34,35,36,38];
-
-  // Tree 3 (dies in 2019: ghost in 2019 then absent)
-  const tree3Feet = [27,28,29,30,31,32,33,34,35,0,0]; // 2019 -> 0 with ghost state handled separately
-
-  // Tree 4 (unstable: loses leaves 2008, stump 2008-2011, ghost 2012, replanted 2015)
+  const tree3Feet = [27,28,29,30,31,32,33,34,35,0,0];
   const tree4Feet = [26,27,28,28,28,27,0,5,12,14,26];
 
-  // Convert feet -> pixels scale (max 40ft -> 320px)
-  const scale = 8; // px per foot (40 * 8 = 320)
+  const scale = 8; // px per foot
 
-  // Map of leaf visibility and special states per tree per year index
-  // For convenience we build arrays of objects for each index
   const states = years.map((yr, idx) => {
-    // Tree4 leaf rules: leaves present in 2005-2007, absent 2008-2011, ghost in 2012, present again 2015 onward
     const tree4Leaves = (idx <= 2) ? true : ((idx >=3 && idx <=5) ? false : ((idx === 6) ? false : true));
-    // Tree4 ghost in index 6 (2012)
     const tree4Ghost = (idx === 6);
-
-    // Tree3 ghost in index 9 (2019)
     const tree3Ghost = (idx === 9);
 
-    // Tree3 present if feet > 0
     const t1 = { feet: tree1Feet[idx], leaves: true, ghost: false };
     const t2 = { feet: tree2Feet[idx], leaves: true, ghost: false };
     const t3 = { feet: tree3Feet[idx], leaves: tree3Feet[idx] > 0, ghost: tree3Ghost };
@@ -222,28 +203,22 @@
     return { year: yr, t1, t2, t3, t4 };
   });
 
-  // Create tree DOM nodes
   const treesEl = document.getElementById('trees');
 
-  // Generate 4 tree containers (fixed order: left to right 1..4)
   for (let i=1;i<=4;i++){
     const treeEl = document.createElement('div');
     treeEl.className = 'tree';
     treeEl.dataset.idx = i;
     treeEl.innerHTML = `
       <div class="trunk" id="trunk-${i}" style="height:20px"></div>
-      <div class="crown" id="crown-${i}" aria-hidden="true">
-        <!-- SVG crown injected by JS -->
-      </div>
+      <div class="crown" id="crown-${i}" aria-hidden="true"></div>
     `;
     treesEl.appendChild(treeEl);
   }
 
-  // Add the same 6-frond rounded crown SVG to each crown container
   const crownSVG = `
     <svg viewBox="0 0 120 120" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="leaf crown">
       <g transform="translate(60,84)">
-        <!-- 6 rounded fronds arranged radially (rounded rectangles) -->
         ${[0,60,120,180,240,300].map((a)=>`
           <rect x="-6.5" y="-62" width="13" height="56" rx="8" ry="8" fill="${'#3F7D6C'}" transform="rotate(${a})"></rect>
         `).join('')}
@@ -257,78 +232,68 @@
     c.innerHTML = crownSVG;
   }
 
-  // Helper to update the scene to a state index
   function updateTo(index){
     const state = states[index];
     document.getElementById('yearLabel').innerText = state.year;
 
-    // For each tree set height, classes
     const treeEls = document.querySelectorAll('.tree');
     treeEls.forEach((el) => {
       const id = Number(el.dataset.idx);
       const trunkEl = el.querySelector('.trunk');
       const crownEl = el.querySelector('.crown');
 
-      // pick data
       let data;
       if (id === 1) data = state.t1;
       else if (id === 2) data = state.t2;
       else if (id === 3) data = state.t3;
       else data = state.t4;
 
-      // presence: a tree is absent if feet === 0 and not the ghost year (ghost handled separately)
       const isGhost = !!data.ghost;
       const feet = data.feet || 0;
       const px = Math.round(feet * scale);
 
-      // classes to reset
       el.classList.remove('ghost','absent','no-leaves','tiny');
 
-      // ghost logic
       if (isGhost && feet === 0) {
-        // show last visible shape as ghost silhouette.
         el.classList.add('ghost');
-        // show a tiny sliver trunk for the ghost appearance (we'll show small height so it's visible)
         trunkEl.style.height = Math.max(6, Math.round((3) * scale)) + 'px';
-        crownEl.style.opacity = 0; // no leaves when ghost (it is a faded memory)
+        // set CSS var so crown sits at the (tiny) ghost trunk top
+        el.style.setProperty('--trunk-h', trunkEl.style.height);
+        crownEl.style.opacity = 0;
       } else if (feet === 0) {
-        // absent (nothing)
         el.classList.add('absent');
         trunkEl.style.height = '0px';
+        // set var to 0 so crown is below if any (but we'll hide)
+        el.style.setProperty('--trunk-h', '0px');
         crownEl.style.opacity = 0;
       } else {
-        // visible and sized
         trunkEl.style.height = px + 'px';
-        // tiny sapling: if feet less than e.g., 9ft treat as tiny style
+        el.style.setProperty('--trunk-h', trunkEl.style.height);
         if (feet <= 8) {
           el.classList.add('tiny');
         }
-        // leaf visibility
         if (!data.leaves) {
           el.classList.add('no-leaves');
         } else {
           el.classList.remove('no-leaves');
+          crownEl.style.opacity = 1;
         }
       }
-      // small accessibility attribute
+
       el.setAttribute('aria-label', `Tree ${id} height ${feet} feet${isGhost ? ' (ghost)' : ''}`);
     });
   }
 
-  // initialize
   updateTo(0);
 
-  // slider logic
   const scrubber = document.getElementById('scrubber');
   const markersEl = document.getElementById('markers');
 
-  // populate markers
   years.forEach((y, idx) => {
     const m = document.createElement('div');
     m.className = 'marker';
     m.textContent = y;
     m.dataset.index = idx;
-    m.style.flexBasis = '0';
     m.addEventListener('click', () => {
       scrubber.value = idx;
       updateTo(idx);
@@ -341,7 +306,6 @@
     updateTo(val);
   });
 
-  // keyboard support: left/right
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') {
       scrubber.value = Math.max(0, Number(scrubber.value) - 1);
@@ -352,7 +316,6 @@
     }
   });
 
-  // expose for debugging (optional)
   window._palmStates = states;
 })();
 </script>
