@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Palm Growth — Mobile Optimised</title>
+
+<style>
+:root{
+  --bg:#fff9f9;
+  --panel:#F6E9E6;
+  --trunk:#B87558;
+  --leaf:#3F7D6C;
+  --ghost-opacity:.28;
+  --trunk-width:18px;
+  --year-dark:#5B2F23;
+  --year-light:#999;
+  --font:"Helvetica Neue",Arial,sans-serif;
+}
+
+html,body{
+  height:100%;
+  margin:0;
+  background:var(--bg);
+  font-family:var(--font);
+}
+
+.stage-wrap{
+  min-height:100svh;
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-start;
+  align-items:center;
+  padding:16px 14px 0;
+}
+
+/* ✅ ART PANEL */
+.art-panel{
+  width:100%;
+  max-width:1000px;
+  background:var(--panel);
+  border-radius:12px;
+  display:flex;
+  justify-content:center;
+  align-items:flex-end;
+  position:relative;
+  padding-top:48px;   /* ✅ breathing space above trees */
+  padding-bottom:16px;
+  box-shadow:0 8px 30px rgba(0,0,0,.06);
+}
+
+.trees{
+  width:90%;
+  height: min(60svh, 420px);
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+}
+
+.tree{
+  width:42px;
+  position:relative;
+  display:flex;
+  justify-content:center;
+  align-items:flex-end;
+}
+
+.trunk{
+  width:var(--trunk-width);
+  background:var(--trunk);
+  border-radius:8px;
+  transition:height 500ms ease;
+}
+
+.crown{
+  position:absolute;
+  width:84px;
+  height:84px;
+  left:50%;
+  transform:translateX(-50%);
+  bottom:calc(var(--trunk-h,20px) + 6px);
+}
+
+.tiny .crown{width:44px;height:44px;}
+.no-leaves .crown{opacity:0;}
+.ghost{opacity:var(--ghost-opacity);}
+.absent .trunk{height:0!important; opacity:0;}
+.absent .crown{opacity:0;}
+
+/* ✅ TYPOGRAPHY */
+.controls{
+  width:100%;
+  max-width:600px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  margin-top:18px;
+}
+
+.year-display{
+  text-align:center;
+  font-size:20px;
+  font-weight:500;
+}
+
+.year-display .label{
+  color:var(--year-light);
+  margin-right:6px;
+}
+
+.year-display .value{
+  color:var(--year-dark);
+  font-weight:700;
+  letter-spacing:.3px;
+}
+
+/* ✅ SLIDER */
+input[type=range]{
+  width:100%;
+}
+
+/* ✅ YEARS WRAP PROPERLY ON MOBILE */
+.markers{
+  display:grid;
+  grid-template-columns: repeat(auto-fit, minmax(52px, 1fr));
+  gap:6px 8px;
+  font-size:12px;
+  opacity:.75;
+  text-align:center;
+}
+
+.marker{
+  cursor:pointer;
+}
+
+/* ✅ MOBILE SAFETY */
+@media (max-width:600px){
+  .trees{height:52svh;}
+  .year-display{font-size:18px;}
+}
+</style>
+</head>
+
+<body>
+<div class="stage-wrap">
+
+  <div class="art-panel">
+    <div class="trees" id="trees"></div>
+  </div>
+
+  <div class="controls">
+    <div class="year-display">
+      <span class="label">Year</span>
+      <span class="value" id="yearLabel">2005</span>
+    </div>
+
+    <input id="scrubber" type="range" min="0" max="10" value="0" step="1" />
+    <div class="markers" id="markers"></div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+
+const years = [2005,2006,2007,2008,2010,2011,2012,2015,2017,2019,2025];
+
+const tree1Feet = [30,31,32,33,34,35,35,36,37,38,40];
+const tree2Feet = [28,29,30,31,32,33,33,34,35,36,38];
+const tree3Feet = [27,28,29,30,31,32,33,34,35,0,0];
+const tree4Feet = [26,27,28,28,28,27,0,5,12,14,26];
+
+const scale = 8;
+
+/* ✅ STABLE STATE LOGIC */
+const states = years.map((yr, idx) => ({
+  year: yr,
+  t1:{ feet: tree1Feet[idx], leaves:true, ghost:false },
+  t2:{ feet: tree2Feet[idx], leaves:true, ghost:false },
+  t3:{ feet: tree3Feet[idx], leaves: tree3Feet[idx]>0, ghost: idx===9 },
+  t4:{ feet: tree4Feet[idx], leaves: tree4Feet[idx]>0, ghost: idx===6 }
+}));
+
+const treesEl = document.getElementById("trees");
+
+for(let i=1;i<=4;i++){
+  const el=document.createElement("div");
+  el.className="tree";
+  el.dataset.idx=i;
+  el.innerHTML=`<div class="trunk"></div><div class="crown"></div>`;
+  treesEl.appendChild(el);
+}
+
+document.querySelectorAll(".crown").forEach(c=>{
+  c.innerHTML=`<svg viewBox="0 0 120 120">
+    <g transform="translate(60,84)">
+      ${[0,60,120,180,240,300].map(a=>
+        `<rect x="-6" y="-62" width="12" height="56" rx="8" fill="#3F7D6C" transform="rotate(${a})"></rect>`
+      ).join("")}
+      <circle cx="0" cy="-2" r="4" fill="#B87558"/>
+    </g>
+  </svg>`;
+});
+
+function updateTo(index){
+  const state = states[index];
+  document.getElementById("yearLabel").innerText = state.year;
+
+  document.querySelectorAll(".tree").forEach(el=>{
+    const id=+el.dataset.idx;
+    const trunk=el.querySelector(".trunk");
+    const crown=el.querySelector(".crown");
+    const data = [null,state.t1,state.t2,state.t3,state.t4][id];
+    const feet=data.feet;
+    const px=Math.round(feet*scale);
+
+    el.className="tree";
+
+    if(data.ghost){
+      const ghostPx=Math.max(6,px);
+      trunk.style.height=ghostPx+"px";
+      el.style.setProperty("--trunk-h",ghostPx+"px");
+      el.classList.add("ghost");
+      crown.style.opacity=data.leaves?1:0;
+      return;
+    }
+
+    if(feet===0){
+      el.classList.add("absent");
+      trunk.style.height="0px";
+      el.style.setProperty("--trunk-h","0px");
+      return;
+    }
+
+    trunk.style.height=px+"px";
+    el.style.setProperty("--trunk-h",px+"px");
+    if(feet<=8) el.classList.add("tiny");
+    if(!data.leaves) el.classList.add("no-leaves");
+  });
+}
+
+updateTo(0);
+
+const scrubber=document.getElementById("scrubber");
+const markers=document.getElementById("markers");
+
+years.forEach((y,i)=>{
+  const m=document.createElement("div");
+  m.className="marker";
+  m.textContent=y;
+  m.onclick=()=>{ scrubber.value=i; updateTo(i); };
+  markers.appendChild(m);
+});
+
+scrubber.addEventListener("input",e=>updateTo(+e.target.value));
+
+})();
+</script>
+</body>
+</html>
